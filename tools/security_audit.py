@@ -106,7 +106,9 @@ def main():
     args = parser.parse_args()
     try:
         passed = audit(args.report)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError,
+    except ValueError as exc:
+        parser.exit(2, f'Security audit did not complete: {exc}.\n')
+    except (OSError, RuntimeError, subprocess.SubprocessError,
             importlib.metadata.PackageNotFoundError) as exc:
         parser.exit(2, f'Security audit did not complete: {type(exc).__name__}.\n')
     sys.exit(0 if passed else 1)
