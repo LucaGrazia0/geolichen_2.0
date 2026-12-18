@@ -25,6 +25,6 @@ Before writing a new helper in `services/` or `core/`, search for existing share
 
 ### 2. Keep Docs & Release Metadata Aligned
 When preparing a release or user-visible change:
-- Check version consistency across `metadata.txt`, `docs/MANUALE_UTENTE.md`, `README.md`, and `CHANGELOG.md`.
+- Check version consistency across `metadata.txt`, `docs/MANUALE_UTENTE.md`, `README.md`, and `CHANGELOG.md`, and verify that the latest `CHANGELOG.md` entry is also present in `changelog=` of `metadata.txt`.
 - Do not commit `dist/` artifacts or cached datasets.
 - Use `tools/build_release.py` or `tools/prepare_release.py` (with `tools/check_source.py` passing first).

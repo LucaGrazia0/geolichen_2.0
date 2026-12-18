@@ -11,7 +11,7 @@ description: >-
 
 # GeoLichen QGIS 3 / 4 & Qt5 / Qt6 Reviewer
 
-Review UI, controller, and QGIS API bridge changes so they work on both **QGIS 3.40 (PyQt5)** and **QGIS 4.2 (PyQt6)** without monkey-patching Qt or QGIS.
+Review UI, controller, and QGIS API bridge changes so they work on both **QGIS 3.40+ (PyQt5)** and **QGIS 4.2 (PyQt6)** without monkey-patching Qt or QGIS.
 
 ## Review Checklist
 
@@ -23,6 +23,7 @@ Review UI, controller, and QGIS API bridge changes so they work on both **QGIS 3
 Check changed lines in `gui/` and `controllers/` for patterns that fail in PyQt6:
 - **Unscoped enums**: Require scoped enums (e.g., `QtCore.Qt.AlignmentFlag.AlignLeft`, `QtWidgets.QDialog.DialogCode.Accepted`, `QtCore.Qt.DockWidgetArea.RightDockWidgetArea`).
 - **Removed `exec_()`**: Always use `.exec()` on `QDialog`, `QMenu`, etc.
+- **`QAction` import**: Check `QAction` (`QtGui.QAction` on Qt6 vs `QtWidgets.QAction` on Qt5; route via `qgis.PyQt` or `core/qgis_compat.py` as appropriate).
 - **Signals & Slots**: Verify signal signatures and lambda/slot connections do not rely on deprecated PyQt5 overloads.
 - **Enum serialization/comparison**: Reuse `enum_value` from `core/enum_utils.py` where appropriate.
 

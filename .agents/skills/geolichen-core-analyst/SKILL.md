@@ -19,6 +19,7 @@ Protect GeoLichen's scientific formulas, uncertainty estimates, and geometry res
 - Inspect `git diff` for any edits to:
   - `services/scoring_model.py` (ranking/scoring formulas)
   - `services/uncertainty_service.py` (uncertainty radius/estimates)
+  - `services/osm_geocoding_service.py` (OSM/Photon/Overpass geocoding & cache)
   - `core/resolvers/` and `core/geometry_resolution_engine.py` (geometry contracts)
 - If the task is a UI, caching, or network fix, verify these files were **not** altered as a side effect.
 

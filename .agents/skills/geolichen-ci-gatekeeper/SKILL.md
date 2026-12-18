@@ -11,7 +11,7 @@ description: >-
 
 # GeoLichen CI & Security Gatekeeper
 
-Run the same source, lint, security, and release-tool checks enforced by `.github/workflows/checks.yml` before pushing or opening a PR.
+Run local source, lint, security, and release-tool checks before pushing or opening a PR (see `.github/workflows/checks.yml` as the single source of truth for CI triggers and matrix rules).
 
 ## Procedure
 
@@ -31,6 +31,7 @@ python -B tools/security_audit.py --report dist/security-audit.json
 
 Notes:
 - On Windows PowerShell 5.1, run commands sequentially with `;` or one by one (do not use `&&`).
+- `ruff` in `pyproject.toml` checks only `E9, F821, F822, F823`.
 - If `ruff`, `bandit`, or `detect-secrets` is missing in the active Python environment, report which tool is missing rather than skipping silently.
 
 ### 3. Evaluate QGIS Runtime Regression Needs

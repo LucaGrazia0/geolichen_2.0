@@ -6,7 +6,7 @@ GeoLichen is a QGIS plugin (Python) for ecologically assisted georeferencing of 
 
 1. **QGIS 3 / 4 & Qt5 / Qt6 Compatibility**
    - Always import Qt modules from `qgis.PyQt` (never `PyQt5` or `PyQt6` directly in plugin code).
-   - Use `core/qgis_compat.py` for QGIS API differences across 3.22+ and 4.x rather than monkey-patching Qt or QGIS.
+   - Use `core/qgis_compat.py` for QGIS API differences across 3.40+ and 4.x rather than monkey-patching Qt or QGIS.
    - Use scoped enums compatible with PyQt6 (e.g., `Qt.AlignmentFlag.AlignLeft`, `QDialog.DialogCode.Accepted`) and `dialog.exec()` instead of `exec_()`.
    - Never install `PyQt6` inside the QGIS 3 Python environment.
 
@@ -22,6 +22,13 @@ GeoLichen is a QGIS plugin (Python) for ecologically assisted georeferencing of 
 4. **Code Style & Reuse**
    - `ruff` checks correctness errors (`E9`, `F821`, `F822`, `F823` in `pyproject.toml`); avoid sweeping reformatting unrelated to your task.
    - Reuse existing shared helpers (e.g., `services/_shared_geo_utils.py`, `services/network_service.py`, `services/storage_service.py`, `core/qgis_compat.py`) instead of duplicating utilities across `services/` or `core/`.
+
+## Editing & Token Efficiency
+
+- Use `rg` and partial file reads instead of reading whole files.
+- Apply minimal, surgical diffs; avoid unrelated reformatting.
+- Do not repeat entire files or long logs in responses.
+- Do not load unrelated skills.
 
 ## Team Skills (`.agents/skills/`)
 
