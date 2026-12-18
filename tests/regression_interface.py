@@ -894,9 +894,9 @@ class InterfaceRegression(unittest.TestCase):
         self.automatic_analysis(80)
         previous = QgsMapToolPan(self.iface.canvas)
         self.iface.canvas.setMapTool(previous)
-        with patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog.exec',
-                   return_value=QDialog.DialogCode.Accepted):
-            self.dock.btnHabitatSuitability.click()
+        self.dock.btnHabitatSuitability.click()
+        APP.processEvents()
+        self.c._candidate_dialog.next_button.click()
         self.assertFalse(self.errors, self.errors)
         self.assertIsNotNone(self.c.confirm_point_tool)
         return previous, self.c.current_suitability_result['selected_candidate']
@@ -934,9 +934,9 @@ class InterfaceRegression(unittest.TestCase):
     def test_manual_choice_cancel_keeps_grid_without_starting_capture(self):
         self.automatic_analysis(80)
         previous = self.iface.canvas.mapTool()
-        with patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog.exec',
-                   return_value=QDialog.DialogCode.Rejected):
-            self.dock.btnHabitatSuitability.click()
+        self.dock.btnHabitatSuitability.click()
+        APP.processEvents()
+        self.c._candidate_dialog.cancel_button.click()
         self.assertFalse(self.errors, self.errors)
         self.assertIsNotNone(self.c.current_suitability_result)
         self.assertIsNone(self.c.confirm_point_tool)
@@ -946,24 +946,18 @@ class InterfaceRegression(unittest.TestCase):
         self.assertTrue(self.dock.btnAutomaticPoint.isEnabled())
 
     def test_step_by_step_searches_locality_from_the_selected_row(self):
-        from geolichen.gui.ecological_point_choice_dialog import EcologicalPointChoiceDialog
-
-        def open_choice(*args):
-            dialog = EcologicalPointChoiceDialog(*args)
-
-            def click_next():
-                QTest.mouseClick(dialog.next_button, Qt.MouseButton.LeftButton)
-                if dialog.isVisible():
-                    dialog.reject()
-
-            QTimer.singleShot(0, click_next)
-            return dialog
-
         self.assertIsNone(self.c.search_extent)
-        with patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog',
-                   side_effect=open_choice) as choose_point:
-            boundary = self.automatic_analysis(80, self.dock.btnHabitatSuitability.click)
-        choose_point.assert_called_once()
+        boundary = self.automatic_analysis(80, self.dock.btnHabitatSuitability.click)
+        dialog = self.c._candidate_dialog
+        self.assertIsNotNone(dialog)
+        self.assertFalse(dialog.isVisible())
+        self.assertFalse(self.dock.btnAutomaticPoint.isEnabled())
+        APP.processEvents()
+        self.assertTrue(dialog.isVisible())
+        self.assertFalse(dialog.isModal())
+        QTest.mouseClick(dialog.next_button, Qt.MouseButton.LeftButton)
+        self.assertIsNone(self.c._candidate_dialog)
+        self.assertTrue(self.dock.btnAutomaticPoint.isEnabled())
         self.assertTrue(self.c.search_extent.equals(boundary))
         self.assertIsNotNone(self.c.current_suitability_result)
         self.assertIsNotNone(self.c.confirm_point_tool)
@@ -981,14 +975,28 @@ class InterfaceRegression(unittest.TestCase):
         self.assertIn('Selezione località annullata', self.dock.lblOperationalStatus.text())
         self.assertTrue(self.dock.btnHabitatSuitability.isEnabled())
 
+    def test_ecological_choice_rejects_a_record_change_before_next(self):
+        self.automatic_analysis(80)
+        other, row = self.add_other_table()
+        self.dock.btnHabitatSuitability.click()
+        APP.processEvents()
+        dialog = self.c._candidate_dialog
+        self.assertTrue(dialog.isVisible())
+        other.selectByIds([row.id()])
+        dialog.next_button.click()
+        self.assertIsNone(self.c.confirm_point_tool)
+        self.assertIsNone(self.c._candidate_dialog)
+        self.assertTrue(self.dock.btnAutomaticPoint.isEnabled())
+        self.assertEqual(self.records.getFeature(self.feature.id())['longitude'], NULL)
+        self.assertEqual(other.getFeature(row.id())['longitude'], NULL)
+
     def test_step_by_step_keeps_the_current_manual_buffer(self):
         area = metric_buffer(80)
         with patch.object(self.c.italic_service, 'fetch_profile', return_value=copy.deepcopy(PROFILE)):
             self.assertTrue(self.c._analyze_manual_boundary(self.feature, area, 80))
-        with patch.object(self.c, 'analyze_selected_record') as search, \
-             patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog.exec',
-                   return_value=QDialog.DialogCode.Rejected):
+        with patch.object(self.c, 'analyze_selected_record') as search:
             self.dock.btnHabitatSuitability.click()
+        self.c._candidate_dialog.reject()
         search.assert_not_called()
         self.assertTrue(self.c.search_extent.equals(area))
         self.assertIsNotNone(self.c.current_suitability_result)
@@ -1093,7 +1101,7 @@ class InterfaceRegression(unittest.TestCase):
     def test_empty_service_result_cannot_start_candidate_selection_or_save_old_point(self):
         self.prepare_map_choice()
         with patch('geolichen.services.habitat_suitability_service.HabitatSuitabilityService.find_best_point', return_value={'features': [], 'best_point': None}), \
-             patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog.exec') as dialog:
+             patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog') as dialog:
             self.dock.btnHabitatSuitability.click()
         dialog.assert_not_called()
         self.assertIn('nessun punto compatibile', self.errors[-1])
@@ -1174,11 +1182,11 @@ class InterfaceRegression(unittest.TestCase):
 
                 with patch.object(ConfirmPointDialog, 'show', open_editor), \
                      patch.object(self.c, '_prompt_candidate_use', return_value='use'), \
-                     patch.object(self.c, 'analyze_selected_record', return_value=True), \
-                     patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog.exec',
-                           return_value=QDialog.DialogCode.Rejected):
+                     patch.object(self.c, 'analyze_selected_record', return_value=True):
                     self.c.confirm_point_tool.canvasClicked.emit(selected['point'], Qt.MouseButton.LeftButton)
                     APP.processEvents()
+                    if not automatic:
+                        self.c._candidate_dialog.reject()
                 self.assertFalse(self.c._candidate_dialog_busy)
                 self.assertIsNot(self.c.current_suitability_result, previous)
                 self.assertIsNone(self.c._candidate_dialog)

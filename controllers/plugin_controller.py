@@ -3913,6 +3913,14 @@ class PluginController:
         self.stop_confirm_point_capture()
         self._ecological_choice_running = True
         action_states = []
+        dialog = None
+
+        def restore_actions():
+            self._ecological_choice_running = False
+            for button, enabled in action_states:
+                if not sip.isdeleted(button):
+                    button.setEnabled(enabled)
+
         try:
             for name in ('btnHabitatSuitability', 'btnAutomaticPoint', 'btnAnalyze',
                          'btnUseLocalityCentroid', 'btnReuseConfirmedPoint',
@@ -3939,25 +3947,40 @@ class PluginController:
                 self._warn('La griglia non contiene punti candidati selezionabili.')
                 return
             dialog = EcologicalPointChoiceDialog(len(candidates), self.iface.mainWindow())
-            self._candidate_dialog = dialog
-            try:
-                accepted = dialog.exec() == QDialog.DialogCode.Accepted
-            finally:
+
+            def finish_choice(code):
+                if self._candidate_dialog is not dialog:
+                    return
                 self._candidate_dialog = None
                 dialog.deleteLater()
-            if not accepted:
-                self.dock.set_status('Scelta del punto ecologico annullata. La griglia resta disponibile.')
-                return
-            if result is self.current_suitability_result and self._require_current_analysis_record():
-                self.start_confirm_point_capture()
+                try:
+                    if code != QDialog.DialogCode.Accepted:
+                        self.dock.set_status('Scelta del punto ecologico annullata. La griglia resta disponibile.')
+                    elif result is self.current_suitability_result and self._require_current_analysis_record():
+                        self.start_confirm_point_capture()
+                except Exception as exc:
+                    self.stop_confirm_point_capture()
+                    self._warn(f'Scelta del punto ecologico non disponibile: {exc}')
+                finally:
+                    restore_actions()
+
+            def show_choice():
+                if self._candidate_dialog is dialog and not sip.isdeleted(dialog):
+                    dialog.show()
+                    dialog.raise_()
+                    dialog.activateWindow()
+
+            dialog.finished.connect(finish_choice)
+            # Return to the GUI loop after the download dialogs before showing
+            # the prompt. A nested modal loop can intercept native input on macOS.
+            QTimer.singleShot(0, show_choice)
+            self._candidate_dialog = dialog
         except Exception as exc:
             self.stop_confirm_point_capture()
             self._warn(f'Scelta del punto ecologico non disponibile: {exc}')
         finally:
-            self._ecological_choice_running = False
-            for button, enabled in action_states:
-                if not sip.isdeleted(button):
-                    button.setEnabled(enabled)
+            if dialog is None or self._candidate_dialog is not dialog:
+                restore_actions()
 
     def stop_confirm_point_capture(self, restore_previous=True):
         """Disconnect capture and restore the canvas tool without touching results."""
