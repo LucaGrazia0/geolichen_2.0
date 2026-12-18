@@ -16,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSettings, Qt, QTimer
+from qgis.PyQt.QtTest import QTest
 from qgis.PyQt.QtWidgets import QDialog, QLabel
 from qgis.core import (
     NULL, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
@@ -906,8 +907,17 @@ class InterfaceRegression(unittest.TestCase):
         self.assertEqual(first.windowTitle(), 'Scelta del punto ecologico')
         self.assertEqual(first.next_button.text(), 'Avanti')
         self.assertEqual(first.cancel_button.text(), 'Cancel')
-        first.next_button.click()
-        self.assertEqual(first.result(), QDialog.DialogCode.Accepted)
+        focused = []
+
+        def press_return():
+            focused.append(first.focusWidget())
+            QTest.keyClick(first, Qt.Key.Key_Return)
+            if first.isVisible():
+                first.reject()
+
+        QTimer.singleShot(0, press_return)
+        self.assertEqual(first.exec(), QDialog.DialogCode.Accepted)
+        self.assertEqual(focused, [first.next_button])
         first.cancel_button.click()
         self.assertEqual(first.result(), QDialog.DialogCode.Rejected)
         for button, decision, result in [('use_button', 'use', QDialog.DialogCode.Accepted),
@@ -936,14 +946,28 @@ class InterfaceRegression(unittest.TestCase):
         self.assertTrue(self.dock.btnAutomaticPoint.isEnabled())
 
     def test_step_by_step_searches_locality_from_the_selected_row(self):
+        from geolichen.gui.ecological_point_choice_dialog import EcologicalPointChoiceDialog
+
+        def open_choice(*args):
+            dialog = EcologicalPointChoiceDialog(*args)
+
+            def click_next():
+                QTest.mouseClick(dialog.next_button, Qt.MouseButton.LeftButton)
+                if dialog.isVisible():
+                    dialog.reject()
+
+            QTimer.singleShot(0, click_next)
+            return dialog
+
         self.assertIsNone(self.c.search_extent)
-        with patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog.exec',
-                   return_value=QDialog.DialogCode.Accepted) as choose_point:
+        with patch('geolichen.controllers.plugin_controller.EcologicalPointChoiceDialog',
+                   side_effect=open_choice) as choose_point:
             boundary = self.automatic_analysis(80, self.dock.btnHabitatSuitability.click)
         choose_point.assert_called_once()
         self.assertTrue(self.c.search_extent.equals(boundary))
         self.assertIsNotNone(self.c.current_suitability_result)
         self.assertIsNotNone(self.c.confirm_point_tool)
+        self.assertIs(self.iface.canvas.mapTool(), self.c.confirm_point_tool)
         self.assertEqual(self.records.getFeature(self.feature.id())['longitude'], NULL)
 
     def test_step_by_step_locality_cancellation_skips_ranking(self):

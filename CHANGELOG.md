@@ -1,5 +1,6 @@
 # 15.6.79.5
 
+- Nella scelta del punto ecologico, «Avanti» riceve il focus e si può attivare anche con Invio per passare alla mappa.
 - La preparazione dei campioni salva in una sola tabella i campi del cartellino, il luogo principale e le indicazioni geografiche. Registra i capisaldi, le varianti, le direzioni e le distanze esplicite per la ricerca.
 
 # 15.6.79

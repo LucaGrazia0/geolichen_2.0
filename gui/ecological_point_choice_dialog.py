@@ -13,7 +13,7 @@ class EcologicalPointChoiceDialog(QDialog):
         layout = QVBoxLayout(self)
         label = QLabel(
             f'La griglia è pronta: {candidate_count} punti candidati.\n\n'
-            'Premi Avanti e scegli un punto sulla mappa. '
+            'Premi Avanti o Invio e scegli un punto sulla mappa. '
             'Il cursore si aggancerà al candidato più vicino.')
         label.setWordWrap(True)
         layout.addWidget(label)
@@ -27,6 +27,8 @@ class EcologicalPointChoiceDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        self.next_button.setDefault(True)
+        self.next_button.setFocus()
 
 
 class CandidateUseDialog(QDialog):
