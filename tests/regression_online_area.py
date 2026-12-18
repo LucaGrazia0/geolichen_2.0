@@ -6,7 +6,10 @@ import tempfile
 import unittest
 from urllib.parse import parse_qs, urlparse
 
+from qgis.PyQt import sip
 from qgis.core import (QgsApplication,QgsProject,QgsGeometry,QgsRectangle,QgsCoordinateReferenceSystem,QgsVectorLayer)
+
+from qgis_test_app import shutdown_qgis
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('geolichen',ROOT/'__init__.py',submodule_search_locations=[str(ROOT)])
@@ -40,6 +43,7 @@ def download_geolithology_fixture(url, path, cancelled):
 class OnlineAreaTests(unittest.TestCase):
     def setUp(self):
         self.project=QgsProject()
+        self.addCleanup(sip.delete, self.project)
         self.service=AreaDataService(self.project)
         self.area=QgsGeometry.fromRect(QgsRectangle(10,46,10.1,46.1))
         self.crs=QgsCoordinateReferenceSystem('EPSG:4326')
@@ -139,6 +143,11 @@ class OnlineAreaTests(unittest.TestCase):
             service._layer(root, self.area, 1, lambda: False)
 
 
-if __name__=='__main__':
-    app=QgsApplication([],False);app.initQgis()
-    unittest.main()
+if __name__ == '__main__':
+    app = QgsApplication([], False)
+    app.initQgis()
+    try:
+        result = unittest.main(exit=False).result
+    finally:
+        shutdown_qgis(app)
+    sys.exit(not result.wasSuccessful())

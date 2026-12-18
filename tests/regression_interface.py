@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from qgis.PyQt.QtCore import QSettings, Qt, QTimer
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSettings, Qt, QTimer
 from qgis.PyQt.QtWidgets import QDialog, QLabel
 from qgis.core import (
     NULL, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
@@ -26,6 +26,7 @@ from osgeo import gdal
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+from qgis_test_app import shutdown_qgis
 from smoke_qgis import Iface
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +89,8 @@ class InterfaceRegression(unittest.TestCase):
     def tearDown(self):
         self.plugin.unload()
         self.iface.window.close()
+        self.iface.window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         APP.processEvents()
         QgsProject.instance().removeAllMapLayers()
         APP.processEvents()
@@ -2190,12 +2193,14 @@ class InterfaceRegression(unittest.TestCase):
 
     def test_fitoclimate_information_wraps_without_clipping(self):
         self.dock.configurationSection.setExpanded(True)
+        self.dock.localInputsSection.setExpanded(True)
         self.dock.setFloating(True)
         self.dock.show()
         for width in (420,520):
             self.dock.resize(width,900)
             APP.processEvents();APP.processEvents()
             label=self.dock.lblFitoclimateInfo
+            self.assertTrue(label.isVisible())
             self.assertGreaterEqual(label.height(),label.heightForWidth(label.width()))
             self.assertEqual(self.dock.widget().horizontalScrollBar().maximum(),0)
 
@@ -3888,8 +3893,12 @@ def main():
         sys.modules['geolichen'] = package
         spec.loader.exec_module(package)
         from geolichen.core.qgis_compat import FieldType
-        with patch.object(QgsApplication, 'qgisSettingsDirPath', return_value=temporary):
-            result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(InterfaceRegression))
+        try:
+            with patch.object(QgsApplication, 'qgisSettingsDirPath', return_value=temporary):
+                result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(InterfaceRegression))
+        finally:
+            shutdown_qgis(APP)
+            APP = None
         if not result.wasSuccessful():
             raise SystemExit(1)
 

@@ -89,7 +89,8 @@ class MainDock(QDockWidget):
 
         outer = QWidget()
         outer_layout = QVBoxLayout(outer)
-        outer_layout.setContentsMargins(8, 8, 8, 8)
+        # Leave room for the vertical scrollbar in the 420 px dock on Qt 5.
+        outer_layout.setContentsMargins(4, 8, 4, 8)
         outer_layout.setSpacing(8)
 
         # ------------------------------------------------------------

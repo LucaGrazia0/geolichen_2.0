@@ -13,6 +13,8 @@ from qgis.PyQt.QtCore import QSettings
 from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry,
                        QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer)
 
+from qgis_test_app import shutdown_qgis
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('geolichen', ROOT/'__init__.py', submodule_search_locations=[str(ROOT)])
 package = importlib.util.module_from_spec(spec); sys.modules['geolichen'] = package; spec.loader.exec_module(package)
@@ -234,4 +236,9 @@ if __name__ == '__main__':
         app=QgsApplication([],True,profile);app.initQgis()
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,QSettings.Scope.UserScope,profile)
-        with patch.object(QgsApplication,'qgisSettingsDirPath',return_value=profile):unittest.main()
+        try:
+            with patch.object(QgsApplication, 'qgisSettingsDirPath', return_value=profile):
+                result = unittest.main(exit=False).result
+        finally:
+            shutdown_qgis(app)
+        sys.exit(not result.wasSuccessful())
