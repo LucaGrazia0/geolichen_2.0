@@ -592,10 +592,35 @@ class GeocodingService:
                 out.append(f)
         return out
 
+    def _apply_multi_reference_cluster_bonus(self, candidates, max_distance_m=15000.0, max_bonus=60.0):
+        """Boost candidates that form a spatial cluster with another reference from the same locality."""
+        items = []
+        distinct_refs = set()
+        for f in candidates:
+            ref_key = f.get('_geolichen_ref_key')
+            center = f.get('center')
+            if ref_key and isinstance(center, (list, tuple)) and len(center) >= 2:
+                distinct_refs.add(ref_key)
+                items.append((f, ref_key, float(center[0]), float(center[1])))
+        if len(distinct_refs) < 2:
+            return
+        for f, ref_key, lon1, lat1 in items:
+            min_dist = None
+            for _, other_ref, lon2, lat2 in items:
+                if other_ref == ref_key:
+                    continue
+                dist = self._haversine_m(lon1, lat1, lon2, lat2)
+                if min_dist is None or dist < min_dist:
+                    min_dist = dist
+            if min_dist is not None and min_dist <= max_distance_m:
+                bonus = max_bonus * (1.0 - min_dist / max_distance_m)
+                f['_geolichen_score'] = float(f.get('_geolichen_score', 0.0)) + bonus
+
     def _choose_best_from_candidates(self, candidates, municipality_center=None):
         candidates = self._dedupe_features([f for f in candidates if self._within_search_polygon(f)])
         for f in candidates:
             self._annotate_candidate_scope(f, municipality_center)
+        self._apply_multi_reference_cluster_bonus(candidates)
         # Keep alternatives visible: distance to the town center is not proof
         # of administrative membership, especially in mountain municipalities.
         pool = candidates
@@ -619,6 +644,9 @@ class GeocodingService:
                     municipality_hint=municipality, municipality_center=center)
             result = attempted[key]
             if result.ok:
+                ref_key = self._normalize(name)
+                for c in result.candidates:
+                    c.setdefault('_geolichen_ref_key', ref_key)
                 found.extend(result.candidates)
                 if not result.warning:
                     break
