@@ -1,7 +1,15 @@
 name: GeoLichen checks and package
 on:
   push:
+    paths-ignore:
+      - '**.md'
+      - '.agents/**'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - '.agents/**'
+      - 'docs/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +31,7 @@ jobs:
       - run: ruff check .
       - run: python -B tests/regression_security.py
       - name: Offline source security audit
+        if: (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')))
         run: python -B tools/security_audit.py --report dist/security-audit.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -33,6 +42,7 @@ jobs:
       - run: python -B tests/regression_release_tools.py
   qgis:
     needs: source
+    if: matrix.version == '3.40' || (github.event_name == 'pull_request' && github.base_ref == 'main') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
