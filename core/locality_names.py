@@ -94,9 +94,13 @@ def strip_locality_noise(value):
         r'\b(?:slopes?|exp\.?|esposizione)\s+(?:[NSEWO]{1,3}|nord|sud|est|ovest)\b',
         ' ', text, flags=re.I,
     )
-    text = re.sub(r'\b(?:N|S|E|W|O|NE|NW|NO|SE|SW|SO|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)\b', ' ', text)
+    text = re.sub(r'\(\s*(?:\+/-|±)\s*\d+(?:[.,]\d+)?\s*\)', ' ', text)
+    text = re.sub(r'(?<!°)\b(?:N|S|E|W|O|NE|NW|NO|SE|SW|SO|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)\b', ' ', text)
     # Dotted administrative/descriptive abbreviations
     text = re.sub(r'\b(?:Prov|Com|Reg|Distr|Krs|Dep|ca|alt|exp)\.', ' ', text, flags=re.I)
+    text = re.sub(r'(?:^|\s)~(?:\s|$)', ' ', text)
+    text = re.sub(r'[,;:\s]+/\s*', ' / ', text)
+    text = re.sub(r'\s*/[,;:\s]+', ' / ', text)
     text = re.sub(r'\s+', ' ', text).strip(' .,;:-')
     return text
 
@@ -132,7 +136,7 @@ def search_variants(value, municipality=None):
         if cleaned_paren and any(c.isalnum() for c in cleaned_paren):
             plan.append(cleaned_paren)
     without_parens = re.sub(r'\([^()]*\)', ' ', str(value or ''))
-    for part in re.split(r'[/,;]+', without_parens):
+    for part in re.split(r'(?<!\bc)/(?!o\b)|[,;]+', without_parens, flags=re.I):
         cleaned_part = strip_locality_noise(part)
         if cleaned_part and any(c.isalnum() for c in cleaned_part):
             plan.append(cleaned_part)
