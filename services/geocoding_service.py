@@ -8,6 +8,7 @@ from ..core.locality_names import (
     normalize_name, name_variants, locality_kind, plausible_name,
     search_variants, name_evidence, strip_locality_noise,
 )
+from .herbarium_transcription_service import search_references
 from .confirmed_localities_service import ConfirmedLocalitiesService
 
 
@@ -695,6 +696,19 @@ class GeocodingService:
                     getattr(locality_parse_result, 'administrative_hint', '')))
 
         if locality_text:
+            seen_refs = {
+                self._normalize(ref.normalized_name)
+                for ref in (locality_parse_result.best_references() if locality_parse_result is not None else ())
+            }
+            admin_hint = getattr(locality_parse_result, 'administrative_hint', '') if locality_parse_result is not None else ''
+            for ref_name in search_references(str(locality_text)):
+                ref_key = self._normalize(ref_name)
+                if not ref_key or ref_key in seen_refs:
+                    continue
+                seen_refs.add(ref_key)
+                all_candidates.extend(self._search_reference(
+                    ref_name, locality_kind(ref_name), municipality_hint,
+                    municipality_center, tried, attempted, admin_hint))
             all_candidates.extend(self._search_reference(
                 str(locality_text), 'locality', municipality_hint,
                 municipality_center, tried, attempted))
