@@ -614,6 +614,13 @@ class GeocodingService:
                     min_dist = dist
             if min_dist is not None and min_dist <= max_distance_m:
                 bonus = max_bonus * (1.0 - min_dist / max_distance_m)
+                ptype = str(f.get('place_type') or f.get('type') or '').lower()
+                osm_val = str((f.get('properties') or {}).get('osm_value') or '').lower()
+                kind_tokens = f'{ptype} {osm_val}'
+                if any(tok in kind_tokens for tok in ('locality', 'place', 'village', 'hamlet', 'suburb')):
+                    bonus += 45.0
+                elif any(tok in kind_tokens for tok in ('poi', 'shop', 'amenity', 'school', 'kindergarten', 'supermarket', 'tourism', 'information')):
+                    bonus -= 20.0
                 f['_geolichen_score'] = float(f.get('_geolichen_score', 0.0)) + bonus
 
     def _choose_best_from_candidates(self, candidates, municipality_center=None):
@@ -627,7 +634,7 @@ class GeocodingService:
         pool = sorted(pool, key=self._ranking_key, reverse=True)
         return pool[0] if pool else None, pool
 
-    def _search_reference(self, name, kind, municipality, center, tried, attempted, administrative_hint=''):
+    def _search_reference(self, name, kind, municipality, center, tried, attempted, administrative_hint='', max_queries=3):
         """A partial hit must not stop the quick search; avoid duplicate work."""
         found = []
         effective_kind = locality_kind(name) if kind in (None, 'locality', 'generic_toponym') else kind
@@ -635,7 +642,10 @@ class GeocodingService:
         queries = search_variants(cleaned_name, municipality)
         if administrative_hint and not municipality and queries:
             queries.insert(0, f'{queries[0]}, {administrative_hint}')
-        for query in queries[:3]:
+        generic_countries = {'italia', 'italy', 'italien'}
+        for query in queries[:max_queries]:
+            if max_queries > 3 and self._normalize(query) in generic_countries:
+                continue
             key = (self._normalize(query), self._normalize(name), effective_kind)
             if key not in attempted:
                 tried.append((effective_kind, query))
@@ -739,7 +749,7 @@ class GeocodingService:
                     municipality_center, tried, attempted, admin_hint))
             all_candidates.extend(self._search_reference(
                 str(locality_text), 'locality', municipality_hint,
-                municipality_center, tried, attempted))
+                municipality_center, tried, attempted, max_queries=8))
 
         if all_candidates:
             best, ranked = self._choose_best_from_candidates(all_candidates, municipality_center)
