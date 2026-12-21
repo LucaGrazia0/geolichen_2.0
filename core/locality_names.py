@@ -78,6 +78,29 @@ def plausible_name(query, candidate_name, municipality=None):
     return name_evidence(query, candidate_name, municipality)[1] > 0
 
 
+def strip_locality_noise(value):
+    """Remove universal non-toponymic noise (elevations, aspects, admin abbreviations)."""
+    text = str(value or '').strip()
+    if not text:
+        return ''
+    # Elevations and numeric measurements (e.g., "ca. 2100 m", "1750 m s.l.m.", "alt. 1800")
+    text = re.sub(
+        r'\b(?:ca\.?|circa|alt\.?|elev\.?)?\s*\d+(?:[.,–-]\d+)?\s*(?:m(?:\s*s\.?l\.?m\.?)?|mt\.?|ft)\b',
+        ' ', text, flags=re.I,
+    )
+    text = re.sub(r'\b(?:alt\.?|elev\.?)\s*\d+(?:[.,–-]\d+)?\b', ' ', text, flags=re.I)
+    # Aspects / exposures and standalone cardinal directions
+    text = re.sub(
+        r'\b(?:slopes?|exp\.?|esposizione)\s+(?:[NSEWO]{1,3}|nord|sud|est|ovest)\b',
+        ' ', text, flags=re.I,
+    )
+    text = re.sub(r'\b(?:N|S|E|W|O|NE|NW|NO|SE|SW|SO|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)\b', ' ', text)
+    # Dotted administrative/descriptive abbreviations
+    text = re.sub(r'\b(?:Prov|Com|Reg|Distr|Krs|Dep|ca|alt|exp)\.', ' ', text, flags=re.I)
+    text = re.sub(r'\s+', ' ', text).strip(' .,;:-')
+    return text
+
+
 def search_variants(value, municipality=None):
     """Search-only simplifications; never rewrite the semantic record or aliases."""
     variants = name_variants(value)
@@ -103,6 +126,16 @@ def search_variants(value, municipality=None):
     elif municipality:
         plan.append(f'{expanded}, {municipality}')
     plan.append(f'{expanded}, Italia')
+    # Extract parenthetical aliases and segments separated by /, ,, ;
+    for paren in re.findall(r'\(([^()]+)\)', str(value or '')):
+        cleaned_paren = strip_locality_noise(paren)
+        if cleaned_paren and any(c.isalnum() for c in cleaned_paren):
+            plan.append(cleaned_paren)
+    without_parens = re.sub(r'\([^()]*\)', ' ', str(value or ''))
+    for part in re.split(r'[/,;]+', without_parens):
+        cleaned_part = strip_locality_noise(part)
+        if cleaned_part and any(c.isalnum() for c in cleaned_part):
+            plan.append(cleaned_part)
     seen = set()
     result = []
     for query in plan:

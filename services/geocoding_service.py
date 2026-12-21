@@ -4,7 +4,10 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from .osm_geocoding_service import PhotonGeocoder
-from ..core.locality_names import normalize_name, name_variants, locality_kind, plausible_name, search_variants, name_evidence
+from ..core.locality_names import (
+    normalize_name, name_variants, locality_kind, plausible_name,
+    search_variants, name_evidence, strip_locality_noise,
+)
 from .confirmed_localities_service import ConfirmedLocalitiesService
 
 
@@ -602,7 +605,8 @@ class GeocodingService:
         """A partial hit must not stop the quick search; avoid duplicate work."""
         found = []
         effective_kind = locality_kind(name) if kind in (None, 'locality', 'generic_toponym') else kind
-        queries = search_variants(name, municipality)
+        cleaned_name = strip_locality_noise(name) or name
+        queries = search_variants(cleaned_name, municipality)
         if administrative_hint and not municipality and queries:
             queries.insert(0, f'{queries[0]}, {administrative_hint}')
         for query in queries[:3]:
