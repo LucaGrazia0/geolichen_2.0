@@ -79,32 +79,14 @@ class SearchAreaService:
 
     @classmethod
     def _load_polygons(cls):
-        import json
-        import os
-        from qgis.core import QgsGeometry, QgsJsonUtils
+        from qgis.core import QgsGeometry
+        from services._region_polygons import REGION_POLYGONS_WKT
 
         cls._POLYGONS_CACHE = {}
-        geojson_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "resources",
-            "regioni_italia.geojson",
-        )
-        if not os.path.isfile(geojson_path):
-            return
-        with open(geojson_path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        all_geoms = []
-        for feature in data.get("features", []):
-            raw_name = (feature.get("properties") or {}).get("reg_name")
-            if not raw_name:
-                continue
-            area_name = cls._REGION_NAME_ALIASES.get(raw_name, raw_name)
-            geom = QgsJsonUtils.geometryFromGeoJson(json.dumps(feature.get("geometry")))
+        for area_name, wkt in REGION_POLYGONS_WKT.items():
+            geom = QgsGeometry.fromWkt(wkt)
             if geom is not None and not geom.isEmpty():
                 cls._POLYGONS_CACHE[area_name] = geom
-                all_geoms.append(geom)
-        if all_geoms:
-            cls._POLYGONS_CACHE["Italia"] = QgsGeometry.unaryUnion(all_geoms)
 
     @classmethod
     def names(cls):
