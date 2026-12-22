@@ -175,14 +175,28 @@ class GeocodingService:
             if self.client.last_from_cache:
                 for feature in data.get('features', []):
                     feature['_geolichen_cached_response'] = True
-            if not data.get('features') and self.bbox and self.auto_expand:
-                data = self.client.search(query_text, None, proximity, limit)
-                for feature in data.get('features', []):
-                    feature['_geolichen_area_expanded'] = True
+            if data.get('features'):
+                if self.bbox:
+                    data['features'] = [f for f in data['features'] if self._within_bbox(f)]
+                if self.search_polygon is not None:
+                    data['features'] = [f for f in data['features'] if self._within_search_polygon(f)]
             return data
         except (OSError, TimeoutError) as exc:
             self._lookup_error = 'Ricerca online Photon non disponibile: ' + str(exc)
             raise
+
+    def _within_bbox(self, feature):
+        if not self.bbox or len(self.bbox) != 4:
+            return True
+        coords = feature.get('center') or (feature.get('geometry') or {}).get('coordinates')
+        if not coords or len(coords) < 2:
+            return False
+        try:
+            lon, lat = float(coords[0]), float(coords[1])
+        except (TypeError, ValueError):
+            return False
+        min_lon, min_lat, max_lon, max_lat = self.bbox
+        return min_lon <= lon <= max_lon and min_lat <= lat <= max_lat
 
     def _haversine_m(self, lon1, lat1, lon2, lat2):
         r = 6371000.0

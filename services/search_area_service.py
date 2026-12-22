@@ -57,6 +57,54 @@ class SearchAreaService:
     DEFAULT_AREA = "Lombardia"
     CUSTOM_AREA_NAME = "Personalizzata"
     POLYGON_AREA_NAME = "Da layer poligonale"
+    _POLYGONS_CACHE = None
+    _REGION_NAME_ALIASES = {
+        "Valle d'Aosta/Vallée d'Aoste": "Valle d'Aosta",
+        "Trentino-Alto Adige/Südtirol": "Trentino-Alto Adige",
+        "Friuli-Venezia Giulia": "Friuli Venezia Giulia",
+    }
+
+    @classmethod
+    def polygon_for(cls, name):
+        """Return a WGS84 QgsGeometry copy for predefined regions/Italy, or None."""
+        if name in (None, "", cls.CUSTOM_AREA_NAME, cls.POLYGON_AREA_NAME):
+            return None
+        if cls._POLYGONS_CACHE is None:
+            cls._load_polygons()
+        geom = cls._POLYGONS_CACHE.get(name)
+        if geom is None or geom.isEmpty():
+            return None
+        from qgis.core import QgsGeometry
+        return QgsGeometry(geom)
+
+    @classmethod
+    def _load_polygons(cls):
+        import json
+        import os
+        from qgis.core import QgsGeometry, QgsJsonUtils
+
+        cls._POLYGONS_CACHE = {}
+        geojson_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "resources",
+            "regioni_italia.geojson",
+        )
+        if not os.path.isfile(geojson_path):
+            return
+        with open(geojson_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        all_geoms = []
+        for feature in data.get("features", []):
+            raw_name = (feature.get("properties") or {}).get("reg_name")
+            if not raw_name:
+                continue
+            area_name = cls._REGION_NAME_ALIASES.get(raw_name, raw_name)
+            geom = QgsJsonUtils.geometryFromGeoJson(json.dumps(feature.get("geometry")))
+            if geom is not None and not geom.isEmpty():
+                cls._POLYGONS_CACHE[area_name] = geom
+                all_geoms.append(geom)
+        if all_geoms:
+            cls._POLYGONS_CACHE["Italia"] = QgsGeometry.unaryUnion(all_geoms)
 
     @classmethod
     def names(cls):

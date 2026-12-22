@@ -485,10 +485,16 @@ class PluginController:
             service.search_polygon = geometry
             service.auto_expand = False
         elif self.dock.chkLimitSearchArea.isChecked():
-            bbox = SearchAreaService.bbox_for(area, self.dock.txtBbox.text().strip())
-            if bbox is None:
-                raise ValueError('Disegna un rettangolo di ricerca o indica quattro coordinate WGS84 valide.')
-            service.set_bbox(bbox)
+            polygon = SearchAreaService.polygon_for(area)
+            if polygon is not None:
+                extent = polygon.boundingBox()
+                service.set_bbox((extent.xMinimum(), extent.yMinimum(), extent.xMaximum(), extent.yMaximum()))
+                service.search_polygon = polygon
+            else:
+                bbox = SearchAreaService.bbox_for(area, self.dock.txtBbox.text().strip())
+                if bbox is None:
+                    raise ValueError('Disegna un rettangolo di ricerca o indica quattro coordinate WGS84 valide.')
+                service.set_bbox(bbox)
         else:
             service.set_bbox(None)
         self._save_search_area_settings()

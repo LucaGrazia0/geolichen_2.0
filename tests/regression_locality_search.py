@@ -386,6 +386,42 @@ class LocalitySearch(unittest.TestCase):
         self.assertEqual([e['query'] for e in archive.entries()], ['Uno'])
         dialog.close()
 
+    def test_polygon_filter_discards_bbox_hit_outside_polygon_and_accepts_next_inside_polygon(self):
+        from qgis.core import QgsGeometry, QgsPointXY
+        # Triangle polygon: (11.0, 46.0), (12.0, 46.0), (12.0, 47.0)
+        # BBox is [11.0, 46.0, 12.0, 47.0].
+        # Point (11.1, 46.9) is inside bbox but OUTSIDE the triangle polygon.
+        # Point (11.6, 46.3) (Predazzo-like) is INSIDE the triangle polygon.
+        polygon = QgsGeometry.fromPolygonXY([[
+            QgsPointXY(11.0, 46.0),
+            QgsPointXY(12.0, 46.0),
+            QgsPointXY(12.0, 47.0),
+            QgsPointXY(11.0, 46.0),
+        ]])
+        self.service.search_polygon = polygon
+        self.service.set_bbox([11.0, 46.0, 12.0, 47.0])
+
+        outside_hit = feature(name='Valico Estero', lon=11.1, lat=46.9, identifier=101)
+        inside_hit = feature(name='Predazzo', lon=11.6, lat=46.3, identifier=102)
+
+        def fake_search(query, bbox, proximity, limit):
+            if 'Estero' in query:
+                return {'features': [outside_hit]}
+            if 'Predazzo' in query:
+                return {'features': [inside_hit]}
+            return {'features': []}
+
+        self.service.client.search = fake_search
+        self.assertEqual(self.service._call('Valico Estero', None, 5)['features'], [])
+        first_hits = self.service._search_reference(
+            'Valico Estero', 'locality', None, None, [], {}
+        )
+        self.assertEqual(first_hits, [])
+        second_hits = self.service._search_reference(
+            'Predazzo', 'locality', None, None, [], {}
+        )
+        self.assertTrue(len(second_hits) > 0)
+
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='geolichen_locality_') as temporary:
