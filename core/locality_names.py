@@ -105,6 +105,60 @@ def strip_locality_noise(value):
     return text
 
 
+_GEO_SUFFIXES = (
+    'see', 'berg', 'joch', 'tal', 'alm', 'spitze', 'kogel', 'bach', 'pass',
+    'lago', 'monte', 'val', 'passo',
+)
+_SPATIAL_PREPS = {
+    'zum', 'zur', 'ober', 'unter', 'bei', 'am', 'sopra', 'sotto', 'presso', 'near',
+}
+
+
+def _extract_unseparated_candidates(text):
+    """Extract up to 3 short toponym candidates from unseparated descriptive prose."""
+    cleaned = strip_locality_noise(text)
+    if not cleaned:
+        return []
+    tokens = [re.sub(r'^[^\w]+|[^\w]+$', '', t) for t in cleaned.split()]
+    tokens = [t for t in tokens if t]
+    if not tokens:
+        return []
+
+    # Map normalized candidate -> (has_geo_suffix, position, is_capitalized, text)
+    scored = {}
+
+    def _add(cand, pos, geo_suffix=False):
+        if not cand or len(cand) < 4:
+            return
+        key = normalize_name(cand)
+        if not key:
+            return
+        is_cap = 1 if cand[0].isupper() else 0
+        score = (1 if geo_suffix else 0, pos, is_cap)
+        prev = scored.get(key)
+        if prev is None or score > prev[:3]:
+            scored[key] = (*score, cand)
+
+    for i, tok in enumerate(tokens):
+        low = tok.lower()
+        if low in ('lago', 'monte', 'val', 'passo') and i + 1 < len(tokens) and tokens[i + 1][0].isupper():
+            _add(f'{tok} {tokens[i + 1]}', i + 1, geo_suffix=True)
+        elif len(tok) >= 4 and low.endswith(_GEO_SUFFIXES):
+            _add(tok, i, geo_suffix=True)
+        if low in _SPATIAL_PREPS and i + 1 < len(tokens):
+            nxt = tokens[i + 1]
+            if len(nxt) >= 4 and nxt[0].isupper():
+                _add(nxt, i + 1, geo_suffix=nxt.lower().endswith(_GEO_SUFFIXES))
+
+    if not scored:
+        cap_tokens = [(i, tok) for i, tok in enumerate(tokens) if len(tok) >= 4 and tok[0].isupper()]
+        for i, tok in cap_tokens[-2:]:
+            _add(tok, i, geo_suffix=False)
+
+    ranked = sorted(scored.values(), key=lambda item: item[:3], reverse=True)
+    return [item[3] for item in ranked[:3]]
+
+
 def search_variants(value, municipality=None):
     """Search-only simplifications; never rewrite the semantic record or aliases."""
     variants = name_variants(value)
@@ -140,6 +194,9 @@ def search_variants(value, municipality=None):
         cleaned_part = strip_locality_noise(part)
         if cleaned_part and any(c.isalnum() for c in cleaned_part):
             plan.append(cleaned_part)
+    raw_text = str(value or '')
+    if not re.search(r'[/,;()]', raw_text) and len(raw_text.split()) >= 5:
+        plan.extend(_extract_unseparated_candidates(raw_text))
     seen = set()
     result = []
     for query in plan:
